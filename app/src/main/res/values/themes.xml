@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema window dasar sebelum Compose menggambar. Theming sebenarnya
+         ditangani di Compose (ui/theme). -->
+    <style name="Theme.ModGuard" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mg_background</item>
+        <item name="android:statusBarColor">@color/mg_background</item>
+        <item name="android:navigationBarColor">@color/mg_background</item>
+    </style>
+</resources>

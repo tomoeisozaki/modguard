@@ -1,0 +1,49 @@
+# ------------------------------------------------------------------
+# ModGuard .gitignore
+# ------------------------------------------------------------------
+
+# Gradle
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+out/
+release/
+/captures
+.externalNativeBuild
+.cxx/
+
+# Local SDK / machine-specific config (never commit)
+local.properties
+
+# Signing — keep private
+keystore.properties
+*.keystore
+*.jks
+
+# Distribution artifacts (build them, don't commit)
+/dist/
+
+# IDE — Android Studio / IntelliJ
+*.iml
+.idea/
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / temp
+*.log
+*.tmp

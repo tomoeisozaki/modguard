@@ -1,0 +1,32 @@
+{
+  "badHashes": [
+    "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+  ],
+  "signatures": [
+    {
+      "id": "eicar",
+      "title": "String uji EICAR",
+      "pattern": "EICAR-STANDARD-ANTIVIRUS-TEST-FILE",
+      "weight": 80,
+      "severity": "HIGH",
+      "explanation": "Berkas uji antivirus standar EICAR terdeteksi (dipakai untuk menguji deteksi)."
+    },
+    {
+      "id": "cryptominer_stratum",
+      "title": "Indikasi crypto miner",
+      "pattern": "stratum\\+tcp://|xmrig|minerd",
+      "weight": 60,
+      "severity": "HIGH",
+      "explanation": "Pola koneksi/aplikasi penambang kripto — modul bisa menambang diam-diam."
+    },
+    {
+      "id": "reverse_shell",
+      "title": "Indikasi reverse shell",
+      "pattern": "nc\\s+-e|/dev/tcp/|bash\\s+-i\\s*>&",
+      "weight": 70,
+      "severity": "HIGH",
+      "explanation": "Pola reverse shell — memberi akses jarak jauh ke perangkat."
+    }
+  ],
+  "updatedAt": 0
+}

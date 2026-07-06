@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mg_background">#FF101216</color>
+    <color name="ic_launcher_background">#FF101216</color>
+    <color name="mg_accent">#FF4CC38A</color>
+</resources>

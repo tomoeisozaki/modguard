@@ -1,0 +1,6 @@
+id=modguard
+name=ModGuard Guard
+version=v1.0.0-beta1
+versionCode=3
+author=tomoeisozaki
+description=Realtime guard modul root (inotifyd) + penilaian VirusTotal dengan database offline. Cache per-fingerprint: modul yang di-update discan ulang otomatis.

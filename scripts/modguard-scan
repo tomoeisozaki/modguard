@@ -1,0 +1,19 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Wrapper Termux untuk modguard-cli.jar. Taruh skrip ini + modguard-cli.jar di
+# folder yang sama, lalu: ./modguard-scan <modul.zip> [--db file] [--json]
+#
+# Prasyarat Termux: pkg install openjdk-17
+
+DIR=$(dirname "$0")
+JAR="$DIR/modguard-cli.jar"
+
+if ! command -v java >/dev/null 2>&1; then
+  echo "Error: 'java' tidak ada. Jalankan: pkg install openjdk-17"
+  exit 3
+fi
+if [ ! -f "$JAR" ]; then
+  echo "Error: modguard-cli.jar tidak ditemukan di $DIR"
+  exit 3
+fi
+
+exec java -jar "$JAR" "$@"
