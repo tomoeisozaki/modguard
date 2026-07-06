@@ -30,6 +30,7 @@ is uploaded unless you explicitly enable VirusTotal.
 - [Project structure](#project-structure)
 - [Detection rules](#detection-rules)
 - [Security & privacy notes](#security--privacy-notes)
+- [Support](#support)
 - [Contributing](#contributing)
 - [License](#license)
 - [Disclaimer](#disclaimer)
@@ -295,6 +296,18 @@ by the **hash database / VirusTotal / decoded content**, not by weak heuristics 
   use; commercial use requires a paid VirusTotal plan.
 - **Root responsibility.** The app requests `su` only to read `/data/adb/modules/` and to invoke the
   existing APatch installer — it does not reimplement flashing.
+
+---
+
+## Support
+
+If ModGuard is useful to you, you can support its development — thank you! ☕
+
+[![Support me on Ko-fi](https://img.shields.io/badge/Support%20me%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/tomoeisozaki)
+[![Support on Saweria](https://img.shields.io/badge/Support%20on-Saweria-FAAA3C?logoColor=white)](https://saweria.co/tomoeisozaki)
+
+- **Ko-fi:** https://ko-fi.com/tomoeisozaki
+- **Saweria:** https://saweria.co/tomoeisozaki
 
 ---
 
