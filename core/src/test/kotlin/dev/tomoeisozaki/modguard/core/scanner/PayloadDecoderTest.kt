@@ -47,10 +47,21 @@ class PayloadDecoderTest {
         val script = "echo ${b64(payload)} | base64 -d | sh\n"
         val result = ModuleScanner().scan(ctxOf(script))
         val ids = result.findings.map { it.ruleId }.toSet()
+        // Bukti dari isi ter-decode muncul (bukan sekadar "ada base64").
         assertTrue("NET_FETCH_ON_BOOT_DECODED" in ids)
-        assertEquals(Verdict.DANGER, result.verdict)
-        // Temuan menyertakan lokasi asal payload.
+        // De-obfuscation menaikkan verdict di atas CLEAN (DANGER final diandalkan DB/VT).
+        assertTrue(result.verdict != Verdict.CLEAN)
         assertTrue(result.findings.any { it.ruleId.endsWith("_DECODED") && it.file == "service.sh" })
+    }
+
+    @Test
+    fun `payload terenkripsi biner diberi bobot walau tak bisa di-decode`() {
+        // Data acak (bukan teks) di-base64 → tak bisa jadi teks → ditandai berbobot.
+        val random = ByteArray(64) { (it * 37 + 11).toByte() }
+        val b64 = Base64.getEncoder().encodeToString(random)
+        val result = ModuleScanner().scan(ctxOf("echo $b64 | base64 -d > /data/local/tmp/x\n"))
+        assertTrue(result.findings.any { it.ruleId == "ENCRYPTED_PAYLOAD" })
+        assertTrue(result.verdict != Verdict.CLEAN)
     }
 
     @Test

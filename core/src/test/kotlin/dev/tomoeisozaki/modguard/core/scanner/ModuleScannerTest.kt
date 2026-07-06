@@ -71,8 +71,26 @@ class ModuleScannerTest {
             hasModuleProp = true,
         )
         val result = scanner.scan(context)
-        assertEquals(Verdict.DANGER, result.verdict)
+        assertTrue(result.verdict != Verdict.CLEAN)
         assertTrue(result.findings.any { it.ruleId == "NET_FETCH_ON_BOOT" })
+    }
+
+    @Test
+    fun `hash malware dari database membuat DANGER meski tanpa heuristik lain`() {
+        // Verdict DANGER diandalkan pada database antivirus, bukan heuristik base64.
+        val bad = "b".repeat(64)
+        val context = dev.tomoeisozaki.modguard.core.rules.ScanContext(
+            moduleInfo = dev.tomoeisozaki.modguard.core.model.ModuleInfo("x", "X", "1", 1, "a", "d"),
+            inventory = dev.tomoeisozaki.modguard.core.model.ModuleInventory(
+                files = listOf(dev.tomoeisozaki.modguard.core.model.ScannedFile("system/bin/x", 10, bad, true)),
+            ),
+            zipSha256 = "z",
+            hasModuleProp = true,
+        )
+        val custom = ModuleScanner(knownBadHashes = setOf(bad))
+        val result = custom.scan(context)
+        assertEquals(Verdict.DANGER, result.verdict)
+        assertTrue(result.findings.any { it.ruleId == "KNOWN_MALWARE_HASH" })
     }
 
     @Test

@@ -29,7 +29,7 @@ class GuardWorker(appContext: Context, params: WorkerParameters) :
         if (result is DiffResult.Checked) {
             val ignore = IgnoreStore(applicationContext)
             val suspicious = result.anomalies.filter {
-                it.isSuspicious && !ignore.isIgnored(it.moduleId, it.fingerprint ?: "")
+                it.isSuspicious && !ignore.isIgnored(it.moduleId, it.version)
             }
             NotificationHelper.notifyAnomalies(applicationContext, suspicious)
         }

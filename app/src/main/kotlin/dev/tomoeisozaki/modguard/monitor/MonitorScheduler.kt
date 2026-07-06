@@ -27,6 +27,12 @@ object MonitorScheduler {
         WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_NAME)
     }
 
+    /** Apakah pekerjaan periodik monitoring terjadwal (belum selesai)? */
+    fun isScheduled(context: Context): Boolean = runCatching {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWork(PERIODIC_NAME).get()
+            .any { !it.state.isFinished }
+    }.getOrDefault(false)
+
     /** Jalankan sekali (mis. saat boot-completed). */
     fun runOnce(context: Context) {
         val request = OneTimeWorkRequestBuilder<GuardWorker>().build()

@@ -84,7 +84,9 @@ class MonitorRepository(context: Context) {
         for ((id, cur) in current) {
             val base = baseline[id]
             when {
-                base == null -> anomalies += ModuleAnomaly(id, cur.name, AnomalyType.NEW_MODULE, fingerprint = cur.fingerprint)
+                base == null -> anomalies += ModuleAnomaly(
+                    id, cur.name, AnomalyType.NEW_MODULE, version = cur.version, fingerprint = cur.fingerprint,
+                )
                 base.fingerprint != cur.fingerprint -> {
                     val changed = changedFiles(base.files, cur.files)
                     val type = if (base.version != cur.version) {
@@ -92,7 +94,13 @@ class MonitorRepository(context: Context) {
                     } else {
                         AnomalyType.MODIFIED_WITHOUT_VERSION_BUMP
                     }
-                    anomalies += ModuleAnomaly(id, cur.name, type, changedFiles = changed, fingerprint = cur.fingerprint)
+                    anomalies += ModuleAnomaly(
+                        id, cur.name, type,
+                        changedFiles = changed,
+                        version = cur.version,
+                        fingerprint = cur.fingerprint,
+                        securityRelevant = changed.any { isSecurityRelevant(it) },
+                    )
                 }
             }
         }
@@ -102,6 +110,19 @@ class MonitorRepository(context: Context) {
             }
         }
         return anomalies
+    }
+
+    private val lifecycleScriptNames = setOf(
+        "customize.sh", "post-fs-data.sh", "post-mount.sh",
+        "service.sh", "boot-completed.sh", "uninstall.sh", "action.sh",
+    )
+    private val systemBinaryRegex = Regex("""(^|/)system/(bin|xbin|lib[^/]*)/[^/]+$""")
+
+    /** Perubahan yang benar-benar relevan keamanan: skrip, module.prop, binary system. */
+    private fun isSecurityRelevant(path: String): Boolean {
+        val base = path.substringAfterLast('/')
+        return base in lifecycleScriptNames || base == "module.prop" ||
+            path.endsWith(".sh") || systemBinaryRegex.containsMatchIn(path)
     }
 
     private fun changedFiles(base: Map<String, String>, cur: Map<String, String>): List<String> {

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ModGuard</string>
+    <string name="tagline">Pemindai Keamanan Modul Root</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_installed">Terpasang</string>
+    <string name="nav_warnings">Peringatan</string>
+
+    <!-- Common actions -->
+    <string name="action_settings">Pengaturan</string>
+    <string name="action_reload">Muat ulang</string>
+    <string name="action_refresh">Segarkan</string>
+    <string name="action_back">Kembali</string>
+
+    <!-- Home / device security score -->
+    <string name="home_score_title">Keamanan root perangkat</string>
+    <string name="home_score_of">dari 100</string>
+    <string name="home_assessing">Menilai modul terpasang…</string>
+    <string name="home_reassess">Nilai ulang</string>
+    <string name="home_total_modules">Modul</string>
+    <string name="home_dangerous">Berbahaya</string>
+    <string name="home_warning">Peringatan</string>
+    <string name="home_ignored">Diabaikan</string>
+    <string name="home_watcher">Guard realtime</string>
+    <string name="home_watcher_on">aktif</string>
+    <string name="home_watcher_off">mati</string>
+    <string name="home_no_root">Akses root tidak tersedia — beri root untuk menilai modul terpasang.</string>
+    <string name="home_all_clear">Semua modul terpasang tampak aman.</string>
+
+    <!-- Scan -->
+    <string name="scan_title">Pindai modul</string>
+    <string name="scan_hint">Pindai .zip modul root sebelum dipasang. Dapatkan verdict: Aman, Perhatian, atau Berbahaya.</string>
+    <string name="scan_button">Scan Modul (.zip)</string>
+    <string name="scanning">Memindai…</string>
+
+    <!-- Installed -->
+    <string name="installed_title">Modul Terpasang</string>
+    <string name="installed_empty">Belum ada modul terpasang.</string>
+    <string name="installed_no_root">Akses root tidak tersedia. Beri ModGuard izin root untuk membaca /data/adb/modules/.</string>
+    <string name="installed_error">Gagal membaca modul: %1$s</string>
+    <string name="installed_scan">Scan</string>
+    <string name="installed_disabled">Nonaktif</string>
+    <string name="installed_pending_remove">Akan dihapus</string>
+
+    <!-- Warnings / ignored -->
+    <string name="warnings_title">Peringatan</string>
+    <string name="warnings_dangerous">Berbahaya (belum diabaikan)</string>
+    <string name="warnings_ignored">Diabaikan (%1$d)</string>
+    <string name="warnings_none">Tidak ada modul berisiko. 🎉</string>
+    <string name="warnings_ignored_empty">Belum ada yang diabaikan.</string>
+    <string name="warnings_ignore">Abaikan</string>
+    <string name="warnings_restore">Batalkan</string>
+    <string name="warnings_scanning">Memindai modul terpasang…</string>
+
+    <!-- Result -->
+    <string name="result_title">Hasil Pindai</string>
+    <string name="result_risk_score">Skor risiko: %1$d / 100</string>
+
+    <!-- Verdicts -->
+    <string name="verdict_clean">Aman</string>
+    <string name="verdict_warning">Perlu Perhatian</string>
+    <string name="verdict_danger">Berbahaya</string>
+
+    <!-- Status / diagnostics tab -->
+    <string name="nav_status">Status</string>
+    <string name="status_title">Status Aplikasi</string>
+    <string name="status_permissions">Izin &amp; akses</string>
+    <string name="status_services">Service ModGuard</string>
+    <string name="status_crashlog">Log crash</string>
+    <string name="perm_root">Akses root</string>
+    <string name="perm_notifications">Notifikasi</string>
+    <string name="perm_biometric">Sidik jari / kunci layar</string>
+    <string name="perm_battery">Bebas optimasi baterai</string>
+    <string name="perm_internet">Internet</string>
+    <string name="svc_watcher">Guard realtime (module)</string>
+    <string name="svc_monitoring">Monitoring latar belakang</string>
+    <string name="svc_avupdate">Auto-update database antivirus</string>
+    <string name="st_ok">OK</string>
+    <string name="st_missing">Belum diberi</string>
+    <string name="st_on">Aktif</string>
+    <string name="st_off">Mati</string>
+    <string name="st_active">Aktif</string>
+    <string name="st_inactive">Tidak aktif</string>
+    <string name="act_grant">Beri izin</string>
+    <string name="act_settings">Pengaturan</string>
+    <string name="act_restart">Mulai ulang</string>
+    <string name="crash_none">Tidak ada crash tercatat.</string>
+    <string name="crash_clear">Bersihkan log crash</string>
+</resources>

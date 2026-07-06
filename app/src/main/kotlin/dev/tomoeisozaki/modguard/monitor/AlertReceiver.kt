@@ -16,9 +16,9 @@ class AlertReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: return
         val verdict = intent.getStringExtra("verdict") ?: "DANGER"
         val score = intent.getStringExtra("score") ?: "?"
-        val fp = intent.getStringExtra("fp") ?: ""
+        val version = intent.getStringExtra("version") ?: ""
 
-        if (IgnoreStore(context).isIgnored(id, fp)) return
+        if (IgnoreStore(context).isIgnored(id, version)) return
         NotificationHelper.notifyAlert(context, id, verdict, score)
     }
 }

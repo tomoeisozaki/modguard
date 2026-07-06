@@ -37,7 +37,26 @@ object DecodedPayloadAnalyzer {
             val loc = "${p.file}:${p.line}"
             val layerNote = if (p.layers > 1) " (${p.layers} lapis)" else ""
             val preview = preview(p.decoded)
+            val encrypted = p.encoding.contains("biner")
             val dangerous = nested.isNotEmpty()
+
+            if (encrypted) {
+                // Tak bisa di-decode jadi teks → justru mencurigakan (menyembunyikan
+                // sesuatu yang tak bisa diverifikasi). Diberi bobot.
+                out += Finding(
+                    ruleId = "ENCRYPTED_PAYLOAD",
+                    title = "Payload tersembunyi terenkripsi/biner",
+                    severity = Severity.MEDIUM,
+                    weight = 40,
+                    explanation = "Payload ${p.encoding}$layerNote di $loc tidak bisa di-decode menjadi " +
+                        "teks (terenkripsi atau format tak dikenal). Modul menyembunyikan sesuatu yang " +
+                        "tak bisa diverifikasi — periksa dengan database antivirus / VirusTotal.",
+                    file = p.file,
+                    line = p.line,
+                    snippet = preview,
+                )
+                continue
+            }
 
             // SELALU tampilkan isi hasil decode, supaya user bisa melihat langsung
             // (tidak lagi "tampak masih terenkripsi").

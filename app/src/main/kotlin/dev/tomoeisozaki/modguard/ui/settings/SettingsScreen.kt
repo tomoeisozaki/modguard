@@ -324,11 +324,11 @@ private fun ModuleStatusView(
                 )
                 else -> {
                     val running = s.watcherRunning
-                    val color = if (running) verdictColor(Verdict.CLEAN) else verdictColor(Verdict.DANGER)
-                    val statusText = buildString {
-                        append("  Watcher realtime: ")
-                        append(if (running) "AKTIF" else "MATI")
-                        if (running && s.pid != null) append(" (pid ${s.pid})")
+                    val color = if (running) verdictColor(Verdict.CLEAN) else verdictColor(Verdict.WARNING)
+                    val statusText = if (running) {
+                        "  Realtime AKTIF — berjalan sekarang" + (s.pid?.let { " (pid $it)" } ?: "")
+                    } else {
+                        "  Belum aktif"
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("●", color = color, style = MaterialTheme.typography.titleMedium)
@@ -339,6 +339,13 @@ private fun ModuleStatusView(
                             color = color,
                         )
                     }
+                    Text(
+                        if (running) "Modul yang kamu pasang/perbarui discan otomatis tanpa reboot."
+                        else if (s.engineReady) "Tekan \"Aktifkan sekarang\" untuk menyalakan tanpa reboot."
+                        else "Menunggu boot pertama — atau tekan \"Aktifkan sekarang\" untuk menyalakan tanpa reboot.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     s.version?.let { StatLine("Versi module", it) }
                     StatLine("Database hash", (s.badHashCount ?: 0).toString())
                     StatLine("Cache VirusTotal", (s.vtCacheCount ?: 0).toString())
@@ -347,7 +354,7 @@ private fun ModuleStatusView(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onReload, modifier = Modifier.weight(1f)) { Text("Muat ulang") }
                         if (!running) {
-                            Button(onClick = onRestart, modifier = Modifier.weight(1f)) { Text("Mulai ulang watcher") }
+                            Button(onClick = onRestart, modifier = Modifier.weight(1f)) { Text("Aktifkan sekarang") }
                         }
                     }
                 }
@@ -375,21 +382,33 @@ private fun MonitorStatus(monitor: MonitorUiState) {
         is MonitorUiState.Result -> when (val d = monitor.diff) {
             DiffResult.NoRoot -> Text("Butuh akses root.", style = MaterialTheme.typography.bodySmall)
             DiffResult.NoBaseline -> Text("Belum ada baseline — tetapkan dulu.", style = MaterialTheme.typography.bodySmall)
-            is DiffResult.Checked ->
-                if (d.anomalies.isEmpty()) {
-                    Text("Tidak ada anomali. Semua modul sesuai baseline.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Column {
+            is DiffResult.Checked -> {
+                val suspicious = d.anomalies.filter { it.isSuspicious }
+                val nonRisky = d.anomalies.filterNot { it.isSuspicious }
+                Column {
+                    if (suspicious.isEmpty()) {
+                        Text("Tidak ada anomali berisiko.", style = MaterialTheme.typography.bodySmall)
+                    } else {
                         Text(
-                            "${d.anomalies.size} anomali terdeteksi:",
+                            "${suspicious.size} anomali berisiko:",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        d.anomalies.forEach {
+                        suspicious.forEach {
                             Text("• ${it.moduleName}: ${it.summaryId}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (nonRisky.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${nonRisky.size} modul berubah tapi non-berisiko (kemungkinan artefak magic mount / manager). " +
+                                "Tidak dinotifikasi. Jika ini normal untuk perangkatmu, tekan \"Tetapkan baseline\".",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+            }
         }
         MonitorUiState.Idle -> Unit
     }

@@ -24,6 +24,18 @@ class InstalledModulesRepository {
     private val systemBinaryRegex = Regex("""(^|/)system/(bin|xbin|lib[^/]*)/[^/]+$""")
     private val safeId = Regex("""^[A-Za-z0-9._-]+$""")
 
+    // File yang dibuat/diubah oleh manager root & magic mount (bukan konten modul
+    // asli) — dikecualikan dari fingerprint agar tidak dianggap "modul berubah".
+    // HARUS sama dengan filter di apatch-module/scan.sh (mg_fingerprint).
+    private val volatileRoot = setOf("disable", "remove", "skip_mount", "update", "verified")
+
+    private fun isVolatilePath(rel: String): Boolean {
+        val base = rel.substringAfterLast('/')
+        return rel in volatileRoot ||
+            rel == ".core" || rel.startsWith(".core/") || rel.contains("/.core/") ||
+            base == ".rmlist" || base.startsWith(".wh.") || rel.endsWith(".log")
+    }
+
     suspend fun listInstalled(): InstalledModulesResult {
         if (!RootShell.isRootAvailable()) return InstalledModulesResult.NoRoot
 
@@ -143,6 +155,9 @@ class InstalledModulesRepository {
             val absPath = t.substringAfter("  ", t.substringAfter(' ')).trim()
             if (hash.length != 64 || absPath.isBlank()) continue
             val rel = absPath.removePrefix(prefix)
+            // Abaikan file volatile/bookkeeping manager & magic mount agar tidak
+            // memicu false-positive "modul berubah".
+            if (isVolatilePath(rel)) continue
             files += ScannedFile(path = rel, size = 0L, sha256 = hash, isBinary = false)
             if (systemBinaryRegex.containsMatchIn(rel)) systemBinaries += rel
         }

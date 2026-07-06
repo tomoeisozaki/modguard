@@ -1,5 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ModGuard</string>
-    <string name="tagline">Pemindai Keamanan Modul Root</string>
+    <string name="tagline">Root Module Security Scanner</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_installed">Installed</string>
+    <string name="nav_warnings">Warnings</string>
+
+    <!-- Common actions -->
+    <string name="action_settings">Settings</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_back">Back</string>
+
+    <!-- Home / device security score -->
+    <string name="home_score_title">Root device security</string>
+    <string name="home_score_of">out of 100</string>
+    <string name="home_assessing">Assessing installed modules…</string>
+    <string name="home_reassess">Re-assess</string>
+    <string name="home_total_modules">Modules</string>
+    <string name="home_dangerous">Dangerous</string>
+    <string name="home_warning">Warnings</string>
+    <string name="home_ignored">Ignored</string>
+    <string name="home_watcher">Realtime guard</string>
+    <string name="home_watcher_on">active</string>
+    <string name="home_watcher_off">off</string>
+    <string name="home_no_root">Root access unavailable — grant root to assess installed modules.</string>
+    <string name="home_all_clear">All installed modules look clean.</string>
+
+    <!-- Scan -->
+    <string name="scan_title">Scan a module</string>
+    <string name="scan_hint">Scan a root module .zip before installing. Get a verdict: Clean, Warning, or Danger.</string>
+    <string name="scan_button">Scan module (.zip)</string>
+    <string name="scanning">Scanning…</string>
+
+    <!-- Installed -->
+    <string name="installed_title">Installed modules</string>
+    <string name="installed_empty">No modules installed.</string>
+    <string name="installed_no_root">Root access unavailable. Grant ModGuard root to read /data/adb/modules/.</string>
+    <string name="installed_error">Failed to read modules: %1$s</string>
+    <string name="installed_scan">Scan</string>
+    <string name="installed_disabled">Disabled</string>
+    <string name="installed_pending_remove">Pending removal</string>
+
+    <!-- Warnings / ignored -->
+    <string name="warnings_title">Warnings</string>
+    <string name="warnings_dangerous">Risky (not ignored)</string>
+    <string name="warnings_ignored">Ignored (%1$d)</string>
+    <string name="warnings_none">No risky modules. 🎉</string>
+    <string name="warnings_ignored_empty">Nothing ignored yet.</string>
+    <string name="warnings_ignore">Ignore</string>
+    <string name="warnings_restore">Restore</string>
+    <string name="warnings_scanning">Scanning installed modules…</string>
+
+    <!-- Result -->
+    <string name="result_title">Scan result</string>
+    <string name="result_risk_score">Risk score: %1$d / 100</string>
+
+    <!-- Verdicts -->
+    <string name="verdict_clean">Clean</string>
+    <string name="verdict_warning">Warning</string>
+    <string name="verdict_danger">Danger</string>
+
+    <!-- Status / diagnostics tab -->
+    <string name="nav_status">Status</string>
+    <string name="status_title">App status</string>
+    <string name="status_permissions">Permissions &amp; access</string>
+    <string name="status_services">ModGuard services</string>
+    <string name="status_crashlog">Crash log</string>
+    <string name="perm_root">Root access</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_biometric">Fingerprint / screen lock</string>
+    <string name="perm_battery">Battery optimization exempt</string>
+    <string name="perm_internet">Internet</string>
+    <string name="svc_watcher">Realtime guard (module)</string>
+    <string name="svc_monitoring">Background monitoring</string>
+    <string name="svc_avupdate">Antivirus DB auto-update</string>
+    <string name="st_ok">OK</string>
+    <string name="st_missing">Not granted</string>
+    <string name="st_on">On</string>
+    <string name="st_off">Off</string>
+    <string name="st_active">Active</string>
+    <string name="st_inactive">Inactive</string>
+    <string name="act_grant">Grant</string>
+    <string name="act_settings">Settings</string>
+    <string name="act_restart">Restart</string>
+    <string name="crash_none">No crashes recorded.</string>
+    <string name="crash_clear">Clear crash log</string>
 </resources>

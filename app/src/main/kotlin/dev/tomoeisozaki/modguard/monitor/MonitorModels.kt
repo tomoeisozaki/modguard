@@ -25,21 +25,37 @@ data class ModuleAnomaly(
     val moduleName: String,
     val type: AnomalyType,
     val changedFiles: List<String> = emptyList(),
-    /** Fingerprint modul saat ini (untuk mencocokkan daftar-abaikan). */
+    /** Versi modul saat ini (untuk mencocokkan daftar-abaikan). */
+    val version: String = "",
+    /** Fingerprint modul saat ini (referensi). */
     val fingerprint: String? = null,
+    /** True bila ada file security-relevant (skrip/module.prop/binary system) yang berubah. */
+    val securityRelevant: Boolean = false,
     /** Verdict hasil re-scan modul (jika di-scan ulang). */
     val rescanVerdict: Verdict? = null,
 ) {
+    /**
+     * Hanya dianggap mencurigakan (→ notifikasi) bila benar-benar berisiko:
+     * re-scan DANGER, ATAU perubahan menyentuh file security-relevant. Perubahan
+     * file non-security dengan verdict CLEAN (mis. artefak magic mount) TIDAK
+     * memicu alert — mengurangi false-positive.
+     */
     val isSuspicious: Boolean
-        get() = type == AnomalyType.MODIFIED_WITHOUT_VERSION_BUMP ||
-            type == AnomalyType.NEW_MODULE ||
-            rescanVerdict == Verdict.DANGER
+        get() = when {
+            rescanVerdict == Verdict.DANGER -> true
+            type == AnomalyType.MODIFIED_WITHOUT_VERSION_BUMP -> securityRelevant
+            type == AnomalyType.NEW_MODULE ->
+                rescanVerdict == Verdict.DANGER || rescanVerdict == Verdict.WARNING
+            else -> false
+        }
 
     val summaryId: String
         get() = when (type) {
             AnomalyType.NEW_MODULE -> "Modul baru terpasang"
             AnomalyType.REMOVED_MODULE -> "Modul dihapus"
-            AnomalyType.MODIFIED_WITHOUT_VERSION_BUMP -> "Berubah tanpa naik versi (${changedFiles.size} file)"
+            AnomalyType.MODIFIED_WITHOUT_VERSION_BUMP ->
+                if (securityRelevant) "Skrip/binary berubah tanpa naik versi (${changedFiles.size} file)"
+                else "Berubah tanpa naik versi (non-berisiko, ${changedFiles.size} file)"
             AnomalyType.MODIFIED_WITH_VERSION_BUMP -> "Diperbarui (${changedFiles.size} file)"
         }
 }

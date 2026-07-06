@@ -28,12 +28,19 @@ object NetFetchOnBootRule : Rule {
     )
 }
 
-/** Payload ter-obfuscate (base64) yang di-decode & dijalankan saat runtime. */
+/**
+ * Payload ter-obfuscate (base64) yang di-decode/`eval` saat runtime.
+ *
+ * Bobot sengaja RENDAH: keberadaan base64 saja sering false-positive (banyak
+ * modul sah memakainya untuk data). Verdict DANGER lebih diandalkan pada database
+ * hash antivirus / VirusTotal, dan pada ISI payload yang sudah di-decode (rule
+ * `*_DECODED`) atau payload yang tak bisa di-decode/terenkripsi.
+ */
 object ObfuscatedPayloadRule : Rule {
     override val id = "OBFUSCATED_PAYLOAD"
-    override val title = "Payload tersembunyi (base64/eval)"
-    override val severity = Severity.HIGH
-    override val defaultWeight = 50
+    override val title = "Ada payload ter-encode (base64/eval)"
+    override val severity = Severity.LOW
+    override val defaultWeight = 15
     private val pattern = Regex("""base64\s+-{1,2}[dD]\b|--decode\b|\beval\b""")
 
     override fun evaluate(context: ScanContext, weight: Int) = scanScriptLines(
@@ -43,8 +50,8 @@ object ObfuscatedPayloadRule : Rule {
         title = title,
         severity = severity,
         weight = weight,
-        explanation = "Ada kode yang di-decode (base64) atau di-`eval` saat berjalan. " +
-            "Teknik ini biasa dipakai menyembunyikan perintah berbahaya dari peninjau.",
+        explanation = "Ada kode yang di-decode (base64) atau di-`eval` saat berjalan. Ini sinyal " +
+            "lemah — ModGuard mencoba men-decode isinya untuk memastikan berbahaya atau tidak.",
     )
 }
 

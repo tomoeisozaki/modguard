@@ -15,7 +15,12 @@
 # Nonaktifkan jaringan VT saat uji: MG_VT_DISABLE=1
 
 MG_MODULES_DIR="${MG_MODULES_DIR:-/data/adb/modules}"
+# Direktori staging tempat install/update modul mendarat SEBELUM reboot — dipantau
+# agar modul baru/ter-update discan langsung tanpa perlu reboot.
+MG_UPDATE_DIR="${MG_UPDATE_DIR:-/data/adb/modules_update}"
 MG_DATA="${MG_DATA:-/data/adb/modguard}"
+PENDING="$MG_DATA/pending"
+DEBOUNCE="${MG_DEBOUNCE:-5}"   # detik tenang sebelum menganggap install/update selesai
 DB_DIR="$MG_DATA/db"
 BAD_HASHES="$DB_DIR/bad_hashes.txt"
 VT_CACHE="$MG_DATA/cache/vt"      # per-hash: isi "malicious total"
@@ -58,14 +63,27 @@ mg_net() { # url -> stdout body ; pakai curl/wget dgn header x-apikey
   fi
 }
 
+# File volatile/bookkeeping (manager root & magic mount) yang dikecualikan dari
+# fingerprint. HARUS sama dengan isVolatilePath() di app agar fingerprint cocok.
+mg_is_volatile() { # relpath
+  case "$1" in
+    disable|remove|skip_mount|update|verified) return 0 ;;
+    .core|.core/*|*/.core/*) return 0 ;;
+    .rmlist|*/.rmlist) return 0 ;;
+    .wh.*|*/.wh.*) return 0 ;;
+    *.log) return 0 ;;
+  esac
+  return 1
+}
+
 # --- Fingerprint & heuristik statis ---
-# Fingerprint kanonik = SHA-256 dari baris "relpath:filehash\n" (urut path).
-# HARUS identik dengan perhitungan di app (InstalledModulesRepository) agar
-# daftar-abaikan cocok lintas app↔module.
+# Fingerprint kanonik = SHA-256 dari baris "relpath:filehash\n" (urut path),
+# tanpa file volatile. HARUS identik dengan app (InstalledModulesRepository).
 mg_fingerprint() { # dir
   ( cd "$1" 2>/dev/null || exit 0
     find . -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do
       rel="${f#./}"
+      mg_is_volatile "$rel" && continue
       printf '%s:%s\n' "$rel" "$(mg_sha256_file "$f")"
     done
   ) | mg_sha256_stdin
@@ -142,8 +160,9 @@ vt_score_module() { # dir -> echo score
   echo "$s"
 }
 
-# Apakah modul (id:fingerprint) sudah diabaikan user?
-is_ignored() { # id fp
+# Apakah modul (id:version) sudah diabaikan user? Berbasis versi agar stabil
+# terhadap keributan file (mis. magic mount) — hanya batal saat versi berubah.
+is_ignored() { # id version
   [ -f "$IGNORE_FILE" ] && grep -qxF "$1:$2" "$IGNORE_FILE"
 }
 
@@ -163,8 +182,9 @@ scan_module_dir() { # dir -> echo "verdict score (cache|fresh)"
   total=$(( st + vt )); [ "$total" -gt 100 ] && total=100
   v="$(mg_verdict "$total")"
   [ -n "$fp" ] && echo "$v $total" > "$cache"
-  if [ "$v" = "DANGER" ] && ! is_ignored "$id" "$fp"; then
-    mg_alert "$id" "$v" "$total" "$fp"
+  ver="$(grep -E '^version=' "$dir/module.prop" 2>/dev/null | head -n1 | cut -d= -f2-)"
+  if [ "$v" = "DANGER" ] && ! is_ignored "$id" "$ver"; then
+    mg_alert "$id" "$v" "$total" "$ver"
   fi
   echo "$v $total fresh"
 }
@@ -239,23 +259,41 @@ cmd_db_stats() {
 }
 
 # --- Alert (log + broadcast ke app bila ada) ---
-mg_alert() { # id verdict score fp
+mg_alert() { # id verdict score version
   echo "$(date '+%Y-%m-%d %H:%M:%S') $2 $1 (skor $3)" >> "$ALERT_LOG"
   log -t ModGuard "$2 modul $1 (skor $3)" 2>/dev/null
   am broadcast -a "$APP_PKG.action.ALERT" -n "$APP_PKG/.monitor.AlertReceiver" \
-    --es id "$1" --es verdict "$2" --es score "$3" --es fp "${4:-}" >/dev/null 2>&1
+    --es id "$1" --es verdict "$2" --es score "$3" --es version "${4:-}" >/dev/null 2>&1
 }
 
 # --- Watcher realtime (inotifyd; tidur di kernel, hemat baterai) ---
+# Event-driven MURNI: hanya men-scan modul yang BARU dipasang atau DIPERBARUI —
+# tidak ada sweep semua modul terinstall, dan update terdeteksi tanpa reboot
+# karena direktori staging (modules_update) ikut dipantau.
 INOTIFYD="$(command -v inotifyd 2>/dev/null)"; [ -z "$INOTIFYD" ] && [ -n "$BB" ] && INOTIFYD="$BB inotifyd"
+
+# Folder modul teratas dari sebuah path event (di modules atau modules_update).
+mg_module_dir_of() { # path -> echo "<root>/<id>" atau kosong
+  for root in "$MG_MODULES_DIR" "$MG_UPDATE_DIR"; do
+    case "$1" in
+      "$root"/*) rest="${1#"$root"/}"; echo "$root/${rest%%/*}"; return 0 ;;
+    esac
+  done
+  return 1
+}
 
 cmd_start_watch() {
   cmd_stop_watch
   [ -z "$INOTIFYD" ] && { echo "inotifyd tidak tersedia"; return 3; }
   self="$MG_DATA/scan.sh"; [ -f "$self" ] || self="$0"
-  # Pantau folder modul + tiap subdirektori (rekursif, depth berapa pun).
-  set -- "$MG_MODULES_DIR:n"
-  for sub in $(find "$MG_MODULES_DIR" -type d 2>/dev/null); do set -- "$@" "$sub:cwmedD"; done
+  # Pantau folder modul + staging update + tiap subdirektori (rekursif).
+  set --
+  for root in "$MG_MODULES_DIR" "$MG_UPDATE_DIR"; do
+    [ -d "$root" ] || continue
+    set -- "$@" "$root:cn"
+    for sub in $(find "$root" -type d 2>/dev/null); do set -- "$@" "$sub:cwmedD"; done
+  done
+  [ "$#" -eq 0 ] && { echo "tidak ada folder modul untuk dipantau"; return 0; }
   ( $INOTIFYD "$self" "$@" ) &
   echo $! > "$PID_FILE"
   echo "watch aktif (pid $(cat "$PID_FILE"))"
@@ -274,6 +312,7 @@ cmd_status() {
   elif ps 2>/dev/null | grep -q '[i]notifyd'; then running=1
   fi
   echo "installed=$([ -d "$MG_MODULES_DIR/modguard" ] && echo 1 || echo 0)"
+  echo "engine=$([ -f "$MG_DATA/scan.sh" ] && echo 1 || echo 0)"
   echo "watcher=$running"
   echo "pid=${pid:-}"
   echo "version=$(grep '^version=' "$MG_MODULES_DIR/modguard/module.prop" 2>/dev/null | cut -d= -f2-)"
@@ -284,13 +323,30 @@ cmd_status() {
 }
 
 # Dipanggil inotifyd: $1=mask $2=dir $3=file
+# Debounce: install/update menulis banyak file → kita tunggu "tenang" DEBOUNCE
+# detik, lalu scan modul terdampak SEKALI (cache mencegah scan berulang).
 cmd_on_event() {
-  mask="$1"; dir="$2"
-  # Tentukan modul terdampak (segmen setelah MG_MODULES_DIR/).
-  rel="${dir#"$MG_MODULES_DIR"/}"; modid="${rel%%/*}"
-  # Perubahan struktural di root modul → segarkan daftar watch.
-  case "$dir" in "$MG_MODULES_DIR"|"$MG_MODULES_DIR/") cmd_start_watch >/dev/null 2>&1 ;; esac
-  [ -n "$modid" ] && [ -d "$MG_MODULES_DIR/$modid" ] && cmd_scan_module "$modid" >/dev/null 2>&1
+  dir="$2"
+  # Modul baru muncul / hilang di root → segarkan daftar watch agar subdir baru ikut.
+  case "$dir" in "$MG_MODULES_DIR"|"$MG_UPDATE_DIR") cmd_start_watch >/dev/null 2>&1 ;; esac
+
+  moddir="$(mg_module_dir_of "$dir")" || return 0
+  id="$(basename "$moddir")"
+  # Jangan scan modul ModGuard sendiri (update ModGuard tak memicu scan apa pun).
+  [ "$id" = "modguard" ] && return 0
+  mkdir -p "$PENDING"
+  date +%s > "$PENDING/$id"
+  (
+    sleep "$DEBOUNCE"
+    now=$(date +%s); last=$(cat "$PENDING/$id" 2>/dev/null)
+    [ -z "$last" ] && exit 0
+    # Ada event lebih baru? biarkan checker berikutnya yang menangani.
+    [ $((now - last)) -lt "$DEBOUNCE" ] && exit 0
+    rm -f "$PENDING/$id"
+    # Hanya scan bila modul benar-benar sudah lengkap (punya module.prop).
+    [ -f "$moddir/module.prop" ] || exit 0
+    scan_module_dir "$moddir" >/dev/null 2>&1
+  ) &
 }
 
 case "$1" in

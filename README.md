@@ -38,24 +38,34 @@ is uploaded unless you explicitly enable VirusTotal.
 
 ## Features
 
+- **Device security score** — the Home tab shows an overall root‑security score (0–100) plus a
+  breakdown of dangerous / warning / ignored modules.
 - **Pre‑install scan** — pick a module `.zip`, get a verdict and a detailed, explainable list of
   findings (file, line, snippet, plain‑language reason) before you flash it.
 - **Install gate** — CLEAN installs freely; WARNING asks for confirmation; DANGER is blocked
   unless you override with **fingerprint / device PIN** (biometric prompt).
 - **Installed‑module scanning** — list modules in `/data/adb/modules/` and scan any of them on demand (root).
 - **Static payload de‑obfuscation** — hidden `base64` / `base64+gzip` / hex payloads are **decoded as
-  data (never executed)** and re‑scanned, so a concealed `wget … | sh` is revealed and scored. The
-  decoded plaintext is shown to you.
+  data (never executed)** and re‑scanned, so a concealed `wget … | sh` is revealed. The decoded
+  plaintext is shown to you; an undecodable (encrypted) payload is flagged instead of hidden.
+- **Database‑driven verdicts** — "there's base64" is treated as a *weak* signal to avoid false
+  positives; a **DANGER** verdict is driven by the offline hash database, VirusTotal, or the actual
+  decoded content.
 - **VirusTotal (optional, hash‑first)** — sends the SHA‑256 first; results are **cached for offline** use.
-  Public‑API rate limits (4/min, 500/day) are enforced automatically.
+  Public‑API rate limits (4/min, 500/day) are enforced automatically. Set the key in‑app; it's synced
+  to the module via root.
 - **Offline antivirus database** — a local hash blocklist + regex signatures, extendable from any source
   (see [`apatch-module/DATABASE.md`](apatch-module/DATABASE.md)).
-- **Realtime guard (APatch module)** — a lightweight root service using `inotifyd` (sleeps in the kernel,
-  near‑zero idle cost) that re‑scans a module the moment it changes. Cache per‑fingerprint means an
-  unchanged module is never re‑scanned, and an updated one is re‑scanned automatically.
+- **Realtime guard (root module)** — a lightweight `inotifyd` service (sleeps in the kernel, near‑zero
+  idle cost) that scans a module the moment it is **installed or updated** — no reboot, no full sweep of
+  existing modules. Updating the ModGuard module itself re‑activates without a reboot too.
 - **Baseline & diff monitoring** — event‑driven (app open + boot + WorkManager), no polling daemon.
-- **Ignore list** — mark a module as safe so it stops notifying; keyed by fingerprint, so an update
-  re‑arms the warning. A dedicated **Warnings** screen lists dangerous vs. ignored modules.
+  Volatile manager / magic‑mount files are excluded and non‑security changes don't alert, to avoid
+  false positives on magic‑mount setups.
+- **Ignore list** — mark a module as safe so it stops notifying; keyed by **id + version**, so file
+  churn (e.g. magic mount) won't un‑ignore it, but a real update re‑arms the warning.
+- **Status / diagnostics tab** — permissions & access, all ModGuard services, and an on‑device crash log.
+- **English & Indonesian** — the UI follows your system language.
 - **CLI + recovery** — the same `:core` engine as a Termux‑runnable JAR, plus a pure‑shell scanner for
   OrangeFox recovery.
 
@@ -88,33 +98,38 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    S[service.sh at boot] --> W[inotifyd watches<br/>/data/adb/modules]
-    W -->|file changed| X[compute fingerprint]
+    S[install/update event] --> W[inotifyd watches modules<br/>+ modules_update staging]
+    W -->|module installed/updated| X[debounce, compute fingerprint]
     X --> Y{in per-fingerprint cache?}
-    Y -->|yes, unchanged| Z[skip - no re-scan, no alert]
-    Y -->|no / updated| Q[scan: static + offline DB + VirusTotal]
+    Y -->|unchanged| Z[skip - no re-scan, no alert]
+    Y -->|new / updated| Q[scan: static + offline DB + VirusTotal]
     Q --> R{DANGER and not ignored?}
     R -->|yes| N[log + am broadcast -> app notification]
     R -->|no| Z
 ```
 
-The app and the module compute an **identical canonical fingerprint**
-(`SHA‑256` over sorted `relpath:filehash` lines), so the ignore list works across both.
+Purely event‑driven: it scans a module only when it is **installed or updated** (the staging dir is
+watched, so this needs **no reboot**), never sweeps already‑installed modules, and skips its own
+module. The app and module compute an **identical canonical fingerprint** (`SHA‑256` over sorted
+`relpath:filehash`, excluding volatile manager / magic‑mount files), so caching and the ignore list
+work across both.
 
 ---
 
 ## Screens
 
 > 📸 Screenshots are not bundled yet (beta). Contributions welcome — drop PNGs in `docs/screenshots/`
-> and link them here. The app currently has these screens:
+> and link them here. Navigation is a **bottom bar** with five tabs, plus two pushed screens:
 
-| Screen | What it shows |
-|--------|---------------|
-| **Home** | Scan a `.zip`, Installed Modules, Warnings & Ignored |
-| **Scan result** | Big verdict + score, module info, VirusTotal card, expandable findings (decoded payloads shown inline), install gate |
-| **Installed modules** | Modules under `/data/adb/modules/` with status, scan on demand |
-| **Warnings** | Dangerous (not ignored) vs. ignored modules, with ignore / restore |
-| **Settings** | Module service status, thresholds, offline AV database, monitoring, VirusTotal key, per‑rule toggles |
+| Tab / screen | What it shows |
+|--------------|---------------|
+| **Home** | Device root‑security score (0–100) + dangerous / warning / ignored counts + guard status |
+| **Scan** | Pick a module `.zip` to scan before installing |
+| **Installed** | Modules under `/data/adb/modules/`, scan any on demand |
+| **Warnings** | Risky (not ignored) vs. ignored modules, with ignore / restore |
+| **Status** | Permissions & access, all ModGuard services, on‑device crash log |
+| *Scan result* (pushed) | Big verdict + score, module info, VirusTotal card, expandable findings (decoded payloads shown inline), install gate, "ignore" |
+| *Settings* (pushed) | Module service status, thresholds, offline AV database, monitoring, VirusTotal key, per‑rule toggles |
 
 ---
 
@@ -141,8 +156,10 @@ If you previously installed a **debug** build, uninstall it first (different sig
 updates install over each other without uninstalling.
 
 ### Realtime guard module (optional)
-Flash `dist/modguard-apatch.zip` in **APatch Manager → Modules → Install from storage**, then reboot.
-Set the VirusTotal key from the app (Settings → VirusTotal → Save) — the app writes it to
+Flash `dist/modguard-apatch.zip` in **APatch Manager → Modules → Install from storage**. Reboot once
+to activate the watcher (or open the app's **Status** tab and tap *Restart* to activate without a
+reboot). After that, module installs/updates are scanned live, and updating ModGuard itself needs no
+reboot. Set the VirusTotal key from the app (Settings → VirusTotal → Save) — the app writes it to
 `/data/adb/modguard/vt_api_key` via root automatically.
 
 ### CLI (optional, Termux)
@@ -210,14 +227,16 @@ Without `keystore.properties`, the release build is produced **unsigned**. `mini
 ModGuard/
 ├── app/                         # Android app (Kotlin + Jetpack Compose)
 │   └── src/main/kotlin/dev/tomoeisozaki/modguard/
-│       ├── MainActivity.kt
+│       ├── MainActivity.kt · ModGuardApplication.kt
 │       ├── auth/                # BiometricAuthenticator (DANGER override)
 │       ├── data/                # Settings, secure key, AV DB, VT cache, ignore list stores
+│       ├── diag/                # CrashLogger (uncaught-exception log for the Status tab)
 │       ├── monitor/             # Baseline/diff, WorkManager, notifications, boot/alert receivers
 │       ├── root/                # RootShell, installer, installed-module reader, ModuleBridge
 │       ├── scan/                # ScannerFactory (wires settings + AV DB into the engine)
 │       ├── vt/                  # VtRepository (cache + rate limit)
-│       └── ui/                  # home, result, installed, threats, settings, theme, components
+│       └── ui/                  # MainScaffold (bottom nav) + home, scan, installed, threats,
+│                                #   status, result, settings, theme, components
 ├── core/                        # Pure-JVM engine (no Android deps) — shared with CLI & module logic
 │   └── src/main/kotlin/dev/tomoeisozaki/modguard/core/
 │       ├── model/               # ScanResult, Finding, Verdict, ModuleInfo, Signature, VtStats, …
@@ -244,20 +263,22 @@ of the rules in POSIX shell for on‑device root scanning without a JVM.
 ## Detection rules
 
 Rule‑based (no ML). Each finding carries a weight; the sum (clamped 0–100) maps to the verdict
-(`<30` CLEAN, `30–69` WARNING, `>=70` DANGER; thresholds are configurable).
+(`<30` CLEAN, `30–69` WARNING, `>=70` DANGER; thresholds are configurable). DANGER is driven mainly
+by the **hash database / VirusTotal / decoded content**, not by weak heuristics like "base64 present."
 
 | Rule | Detects | Weight |
 |------|---------|--------|
 | `KNOWN_MALWARE_HASH` | file/module hash in offline AV database | +80 |
 | `VT_REPUTATION` | VirusTotal detections (dynamic) / clean bonus | +30…+90 / −30 |
-| `NET_FETCH_ON_BOOT` | `curl`/`wget` in boot scripts | +40 |
-| `OBFUSCATED_PAYLOAD` | `base64 -d` / `eval` of encoded data | +50 |
-| `*_DECODED` | dangerous content found **after** decoding a hidden payload | rule's weight |
 | `EXTERNAL_APK_INSTALL` | `pm install` / download‑and‑install APK | +45 |
+| `NET_FETCH_ON_BOOT` | `curl`/`wget` in boot scripts | +40 |
+| `*_DECODED` | dangerous content found **after** decoding a hidden payload | rule's weight |
+| `ENCRYPTED_PAYLOAD` | hidden payload that can't be decoded to text (encrypted/binary) | +40 |
 | `SENSITIVE_PATH_ACCESS` | `/data/data`, keystore, other root tools' dirs | +30 |
 | `NEW_SYSTEM_BINARY` | new binary in `system/bin|xbin|lib*` | +25 |
 | `CRON_PERSISTENCE` | cron / init.d persistence | +25 |
 | `SUSPICIOUS_SHELL` | `chmod 777`, `dd`, remount rw `/system` | +20 |
+| `OBFUSCATED_PAYLOAD` | `base64 -d` / `eval` present (weak signal) | +15 |
 | `PROP_INCOMPLETE` | missing `module.prop` fields | +10 |
 | signatures | regex from the offline AV database | configurable |
 

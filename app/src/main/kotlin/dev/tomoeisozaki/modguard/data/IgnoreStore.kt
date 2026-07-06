@@ -13,19 +13,25 @@ import java.io.File
 @Serializable
 data class IgnoredModule(
     val id: String,
-    /** Fingerprint saat diabaikan; bila modul berubah, abaikan tak lagi berlaku. */
-    val fingerprint: String,
+    /**
+     * Versi modul (dari module.prop) saat diabaikan. Abaikan berlaku selama versi
+     * tidak berubah — stabil terhadap keributan file (mis. magic mount). Update
+     * modul (versi naik) otomatis membatalkan abaikan.
+     */
+    val version: String,
+    /** Fingerprint saat diabaikan (untuk referensi/tampilan saja). */
+    val fingerprint: String = "",
     val name: String,
     val verdict: String,
     val score: Int,
     val ignoredAt: Long,
 ) {
-    val key: String get() = "$id:$fingerprint"
+    val key: String get() = "$id:$version"
 }
 
 /**
- * Daftar modul yang diabaikan (allowlist manual user). Notifikasi/peringatan
- * tidak muncul lagi untuk modul yang fingerprint-nya cocok di sini.
+ * Daftar modul yang diabaikan (allowlist manual user). Notifikasi/peringatan tidak
+ * muncul lagi untuk modul yang **id + versi**-nya cocok di sini.
  */
 class IgnoreStore(context: Context) {
 
@@ -46,19 +52,21 @@ class IgnoreStore(context: Context) {
         _entries.value = list
     }
 
-    fun isIgnored(id: String, fingerprint: String): Boolean =
-        _entries.value.any { it.id == id && it.fingerprint == fingerprint }
+    /** Diabaikan bila ada entri dengan id sama & versi sama. */
+    fun isIgnored(id: String, version: String): Boolean =
+        _entries.value.any { it.id == id && it.version == version }
 
     fun add(entry: IgnoredModule) {
+        // Satu entri per id (versi terbaru menggantikan yang lama).
         val without = _entries.value.filterNot { it.id == entry.id }
         persist(without + entry)
     }
 
-    fun remove(id: String, fingerprint: String) {
-        persist(_entries.value.filterNot { it.id == id && it.fingerprint == fingerprint })
+    fun remove(id: String, version: String) {
+        persist(_entries.value.filterNot { it.id == id && it.version == version })
     }
 
-    /** Baris "id:fingerprint" untuk disinkronkan ke file module. */
+    /** Baris "id:version" untuk disinkronkan ke file module. */
     fun asModuleLines(): String =
-        _entries.value.joinToString("\n") { "${it.id}:${it.fingerprint}" }
+        _entries.value.joinToString("\n") { "${it.id}:${it.version}" }
 }

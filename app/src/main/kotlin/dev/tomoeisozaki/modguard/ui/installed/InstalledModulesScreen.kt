@@ -1,5 +1,6 @@
 package dev.tomoeisozaki.modguard.ui.installed
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,43 +13,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.foundation.background
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tomoeisozaki.modguard.R
+import dev.tomoeisozaki.modguard.core.model.Verdict
 import dev.tomoeisozaki.modguard.root.InstalledModule
 import dev.tomoeisozaki.modguard.ui.InstalledUiState
 import dev.tomoeisozaki.modguard.ui.ModGuardViewModel
 import dev.tomoeisozaki.modguard.ui.ScanUiState
 import dev.tomoeisozaki.modguard.ui.components.verdictColor
-import dev.tomoeisozaki.modguard.core.model.Verdict
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InstalledModulesScreen(
+fun InstalledBody(
     viewModel: ModGuardViewModel,
-    onBack: () -> Unit,
     onOpenResult: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val state by viewModel.installed.collectAsStateWithLifecycle()
     val scanState by viewModel.scan.collectAsStateWithLifecycle()
@@ -58,39 +51,18 @@ fun InstalledModulesScreen(
         if (scanState is ScanUiState.Ready || scanState is ScanUiState.Failed) onOpenResult()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Modul Terpasang") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.loadInstalledModules() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
-                    }
-                },
-            )
-        },
-    ) { inner ->
-        when (val s = state) {
-            InstalledUiState.Loading -> Centered(Modifier.padding(inner)) { CircularProgressIndicator() }
-            InstalledUiState.NoRoot -> Message(
-                Modifier.padding(inner),
-                "Akses root tidak tersedia. Beri ModGuard izin root di APatch untuk membaca /data/adb/modules/.",
-            )
-            InstalledUiState.Empty -> Message(Modifier.padding(inner), "Belum ada modul terpasang.")
-            is InstalledUiState.Error -> Message(Modifier.padding(inner), "Gagal membaca modul: ${s.message}")
-            is InstalledUiState.Loaded -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(inner).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { Spacer(Modifier.height(4.dp)) }
-                items(s.modules) { m -> ModuleRow(m) { viewModel.scanInstalled(m) } }
-                item { Spacer(Modifier.height(24.dp)) }
-            }
+    when (val s = state) {
+        InstalledUiState.Loading -> Centered(modifier) { CircularProgressIndicator() }
+        InstalledUiState.NoRoot -> Message(modifier, stringResource(R.string.installed_no_root))
+        InstalledUiState.Empty -> Message(modifier, stringResource(R.string.installed_empty))
+        is InstalledUiState.Error -> Message(modifier, stringResource(R.string.installed_error, s.message))
+        is InstalledUiState.Loaded -> LazyColumn(
+            modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { Spacer(Modifier.height(4.dp)) }
+            items(s.modules) { m -> ModuleRow(m) { viewModel.scanInstalled(m) } }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
@@ -109,19 +81,16 @@ private fun ModuleRow(module: InstalledModule, onScan: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                module.author?.let {
-                    Text("oleh $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 Spacer(Modifier.height(6.dp))
                 Row {
-                    if (!module.enabled) StatusChip("Nonaktif", verdictColor(Verdict.WARNING))
+                    if (!module.enabled) StatusChip(stringResource(R.string.installed_disabled), verdictColor(Verdict.WARNING))
                     if (module.pendingRemove) {
                         Spacer(Modifier.size(6.dp))
-                        StatusChip("Akan dihapus", verdictColor(Verdict.DANGER))
+                        StatusChip(stringResource(R.string.installed_pending_remove), verdictColor(Verdict.DANGER))
                     }
                 }
             }
-            FilledTonalButton(onClick = onScan) { Text("Scan") }
+            FilledTonalButton(onClick = onScan) { Text(stringResource(R.string.installed_scan)) }
         }
     }
 }

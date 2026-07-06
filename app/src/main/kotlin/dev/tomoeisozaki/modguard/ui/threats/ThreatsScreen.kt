@@ -13,28 +13,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.tomoeisozaki.modguard.R
 import dev.tomoeisozaki.modguard.core.model.Verdict
 import dev.tomoeisozaki.modguard.data.IgnoredModule
 import dev.tomoeisozaki.modguard.ui.ModGuardViewModel
@@ -42,62 +36,44 @@ import dev.tomoeisozaki.modguard.ui.ThreatModule
 import dev.tomoeisozaki.modguard.ui.ThreatsUiState
 import dev.tomoeisozaki.modguard.ui.components.verdictColor
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThreatsScreen(viewModel: ModGuardViewModel, onBack: () -> Unit) {
+fun ThreatsBody(viewModel: ModGuardViewModel, modifier: Modifier = Modifier) {
     val threats by viewModel.threats.collectAsStateWithLifecycle()
     val ignored by viewModel.ignoredModules.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) { viewModel.scanThreats() }
+    LaunchedEffect(Unit) {
+        if (threats is ThreatsUiState.Idle) viewModel.assessDevice()
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Peringatan") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.scanThreats() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Pindai ulang")
-                    }
-                },
-            )
-        },
-    ) { inner ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(inner).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item { Spacer(Modifier.height(4.dp)) }
-
-            item { SectionTitle("Berbahaya (belum diabaikan)") }
-            when (val t = threats) {
-                ThreatsUiState.Scanning, ThreatsUiState.Idle -> item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text("Memindai modul terpasang…", style = MaterialTheme.typography.bodySmall)
-                    }
+    LazyColumn(
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { Spacer(Modifier.height(4.dp)) }
+        item { SectionTitle(stringResource(R.string.warnings_dangerous)) }
+        when (val t = threats) {
+            ThreatsUiState.Scanning, ThreatsUiState.Idle -> item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.warnings_scanning), style = MaterialTheme.typography.bodySmall)
                 }
-                is ThreatsUiState.Loaded ->
-                    if (t.threats.isEmpty()) {
-                        item { Text("Tidak ada modul berisiko. 🎉", style = MaterialTheme.typography.bodyMedium) }
-                    } else {
-                        items(t.threats) { th -> ThreatRow(th) { viewModel.ignoreThreat(th) } }
-                    }
             }
-
-            item { Spacer(Modifier.height(12.dp)); SectionTitle("Diabaikan (${ignored.size})") }
-            if (ignored.isEmpty()) {
-                item { Text("Belum ada yang diabaikan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else {
-                items(ignored) { ig -> IgnoredRow(ig) { viewModel.unignore(ig) } }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
+            is ThreatsUiState.Loaded ->
+                if (t.threats.isEmpty()) {
+                    item { Text(stringResource(R.string.warnings_none), style = MaterialTheme.typography.bodyMedium) }
+                } else {
+                    items(t.threats) { th -> ThreatRow(th) { viewModel.ignoreThreat(th) } }
+                }
         }
+
+        item { Spacer(Modifier.height(12.dp)); SectionTitle(stringResource(R.string.warnings_ignored, ignored.size)) }
+        if (ignored.isEmpty()) {
+            item { Text(stringResource(R.string.warnings_ignored_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            items(ignored) { ig -> IgnoredRow(ig) { viewModel.unignore(ig) } }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -114,9 +90,9 @@ private fun ThreatRow(t: ThreatModule, onIgnore: () -> Unit) {
                 Text(t.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(t.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
-                Badge(t.verdict.labelId + " · " + t.score, verdictColor(t.verdict))
+                Badge("${t.verdict} · ${t.score}", verdictColor(t.verdict))
             }
-            TextButton(onClick = onIgnore) { Text("Abaikan") }
+            TextButton(onClick = onIgnore) { Text(stringResource(R.string.warnings_ignore)) }
         }
     }
 }
@@ -127,12 +103,12 @@ private fun IgnoredRow(ig: IgnoredModule, onUnignore: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(ig.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(ig.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${ig.id} • v${ig.version.ifBlank { "?" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 val v = runCatching { Verdict.valueOf(ig.verdict) }.getOrDefault(Verdict.WARNING)
-                Badge("diabaikan · ${ig.verdict} ${ig.score}", verdictColor(v))
+                Badge("${ig.verdict} ${ig.score}", verdictColor(v))
             }
-            TextButton(onClick = onUnignore) { Text("Batalkan") }
+            TextButton(onClick = onUnignore) { Text(stringResource(R.string.warnings_restore)) }
         }
     }
 }

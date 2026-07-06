@@ -73,10 +73,10 @@ fun ScanResultScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Hasil Pindai") },
+                title = { Text(androidx.compose.ui.res.stringResource(dev.tomoeisozaki.modguard.R.string.result_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(dev.tomoeisozaki.modguard.R.string.action_back))
                     }
                 },
             )
@@ -85,7 +85,7 @@ fun ScanResultScreen(
         when (val s = scanState) {
             is ScanUiState.Ready -> {
                 val moduleId = s.result.module.id.ifBlank { s.fileName }
-                val isIgnored = ignored.any { it.id == moduleId && it.fingerprint == s.result.zipSha256 }
+                val isIgnored = ignored.any { it.id == moduleId && it.version == s.result.module.version }
                 ReadyContent(
                     modifier = Modifier.padding(inner),
                     fileName = s.fileName,
@@ -190,12 +190,15 @@ private fun VerdictHeader(verdict: Verdict, score: Int) {
             Spacer(Modifier.size(16.dp))
             Column {
                 Text(
-                    verdict.labelId,
+                    dev.tomoeisozaki.modguard.ui.components.verdictLabel(verdict),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = color,
                 )
-                Text("Skor risiko: $score / 100", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    androidx.compose.ui.res.stringResource(dev.tomoeisozaki.modguard.R.string.result_risk_score, score),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

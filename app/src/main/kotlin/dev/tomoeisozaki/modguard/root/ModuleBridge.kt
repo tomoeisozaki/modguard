@@ -80,6 +80,7 @@ object ModuleBridge {
         return ModuleStatus(
             rootAvailable = true,
             installed = kv["installed"] == "1",
+            engineReady = kv["engine"] == "1",
             watcherRunning = kv["watcher"] == "1",
             pid = kv["pid"]?.takeIf { it.isNotBlank() },
             version = kv["version"]?.takeIf { it.isNotBlank() },
@@ -90,11 +91,16 @@ object ModuleBridge {
         )
     }
 
-    /** Mulai ulang watcher realtime module. */
+    /**
+     * Aktifkan/mulai-ulang watcher realtime TANPA reboot. Sekaligus menyiapkan
+     * salinan engine stabil di /data/adb/modguard/scan.sh.
+     */
     suspend fun restartWatcher(): ModuleSyncResult {
         if (!RootShell.isRootAvailable()) return ModuleSyncResult.NoRoot
         if (!isModuleInstalled()) return ModuleSyncResult.ModuleNotInstalled
-        val r = runCatching { RootShell.exec("sh $SCAN start-watch") }.getOrElse {
+        val cmd = "mkdir -p $MG_DIR && cp -f $SCAN $MG_DIR/scan.sh 2>/dev/null; " +
+            "chmod 0755 $MG_DIR/scan.sh 2>/dev/null; sh $MG_DIR/scan.sh start-watch"
+        val r = runCatching { RootShell.exec(cmd) }.getOrElse {
             return ModuleSyncResult.Failed(it.message ?: "gagal")
         }
         return if (r.isSuccess) ModuleSyncResult.Ok else ModuleSyncResult.Failed(r.stderr.ifBlank { "exit ${r.exitCode}" })
@@ -105,6 +111,8 @@ object ModuleBridge {
 data class ModuleStatus(
     val rootAvailable: Boolean,
     val installed: Boolean = false,
+    /** Salinan engine stabil (/data/adb/modguard/scan.sh) sudah ada. */
+    val engineReady: Boolean = false,
     val watcherRunning: Boolean = false,
     val pid: String? = null,
     val version: String? = null,

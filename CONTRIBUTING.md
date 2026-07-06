@@ -42,8 +42,11 @@ pattern — see [`apatch-module/DATABASE.md`](apatch-module/DATABASE.md).
 
 - **Canonical fingerprint.** The app (`InstalledModulesRepository`) and the module
   (`apatch-module/scan.sh` → `mg_fingerprint`) must compute the **same** value:
-  `SHA‑256( sortByPath("<relpath>:<filehash>\n").join("") )`. The ignore list matches across
-  app↔module by this value. If you change one, change **both** and verify they match.
+  `SHA‑256( sortByPath("<relpath>:<filehash>\n").join("") )`, over the **same file set** — both
+  exclude volatile manager / magic‑mount files (`isVolatilePath` ↔ `mg_is_volatile`: `disable`,
+  `remove`, `skip_mount`, `update`, `verified`, `.core/**`, `.rmlist`, `.wh.*`, `*.log`). The ignore
+  list matches across app↔module by this value, so if you change either the algorithm **or** the
+  exclusion list, change **both** and verify they still produce identical hashes.
 - **Never execute module payloads.** De‑obfuscation must only *decode* data. No `sh`, no `eval`,
   no sandbox execution of scanned content.
 - **Keep `:core` Android‑free.** No `android.*` imports in `core/`.

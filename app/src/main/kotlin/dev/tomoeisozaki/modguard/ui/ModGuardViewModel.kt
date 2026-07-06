@@ -21,6 +21,7 @@ import dev.tomoeisozaki.modguard.data.AvUpdateResult
 import dev.tomoeisozaki.modguard.data.ModGuardSettings
 import dev.tomoeisozaki.modguard.data.SecureKeyStore
 import dev.tomoeisozaki.modguard.data.SettingsStore
+import dev.tomoeisozaki.modguard.diag.CrashLogger
 import dev.tomoeisozaki.modguard.monitor.DiffResult
 import dev.tomoeisozaki.modguard.monitor.MonitorRepository
 import dev.tomoeisozaki.modguard.monitor.MonitorScheduler
@@ -89,6 +90,7 @@ data class ThreatModule(
     val name: String,
     val verdict: Verdict,
     val score: Int,
+    val version: String,
     val fingerprint: String,
 )
 
@@ -96,6 +98,22 @@ sealed interface ThreatsUiState {
     data object Idle : ThreatsUiState
     data object Scanning : ThreatsUiState
     data class Loaded(val threats: List<ThreatModule>) : ThreatsUiState
+}
+
+/** Ringkasan keamanan root perangkat untuk beranda. */
+data class DeviceSecurity(
+    val score: Int,
+    val total: Int,
+    val dangerous: Int,
+    val warning: Int,
+    val ignored: Int,
+)
+
+sealed interface DeviceSecurityUiState {
+    data object Idle : DeviceSecurityUiState
+    data object Assessing : DeviceSecurityUiState
+    data object NoRoot : DeviceSecurityUiState
+    data class Loaded(val security: DeviceSecurity) : DeviceSecurityUiState
 }
 
 sealed interface ModuleStatusUiState {
@@ -136,6 +154,9 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
     private val _threats = MutableStateFlow<ThreatsUiState>(ThreatsUiState.Idle)
     val threats: StateFlow<ThreatsUiState> = _threats.asStateFlow()
 
+    private val _deviceSecurity = MutableStateFlow<DeviceSecurityUiState>(DeviceSecurityUiState.Idle)
+    val deviceSecurity: StateFlow<DeviceSecurityUiState> = _deviceSecurity.asStateFlow()
+
     private val _scan = MutableStateFlow<ScanUiState>(ScanUiState.Idle)
     val scan: StateFlow<ScanUiState> = _scan.asStateFlow()
 
@@ -159,6 +180,12 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _moduleStatus = MutableStateFlow<ModuleStatusUiState>(ModuleStatusUiState.Idle)
     val moduleStatus: StateFlow<ModuleStatusUiState> = _moduleStatus.asStateFlow()
+
+    private val _crashLog = MutableStateFlow("")
+    val crashLog: StateFlow<String> = _crashLog.asStateFlow()
+
+    fun loadCrashLog() { _crashLog.value = CrashLogger.read(getApplication()) }
+    fun clearCrashLog() { CrashLogger.clear(getApplication()); _crashLog.value = "" }
 
     // Disimpan untuk kemungkinan upload manual ke VT.
     private var pendingBytes: ByteArray? = null
@@ -377,7 +404,7 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
             _monitor.value = MonitorUiState.Result(diff)
             if (diff is DiffResult.Checked) {
                 val suspicious = diff.anomalies.filter {
-                    it.isSuspicious && !ignoreStore.isIgnored(it.moduleId, it.fingerprint ?: "")
+                    it.isSuspicious && !ignoreStore.isIgnored(it.moduleId, it.version)
                 }
                 if (suspicious.isNotEmpty()) {
                     NotificationHelper.notifyAnomalies(getApplication(), suspicious)
@@ -394,7 +421,7 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
     /** True bila modul yang sedang ditampilkan sudah diabaikan. */
     fun isCurrentModuleIgnored(): Boolean {
         val s = _scan.value as? ScanUiState.Ready ?: return false
-        return ignoreStore.isIgnored(s.result.module.id.ifBlank { s.fileName }, s.result.zipSha256)
+        return ignoreStore.isIgnored(s.result.module.id.ifBlank { s.fileName }, s.result.module.version)
     }
 
     /** Tandai modul hasil scan saat ini sebagai aman (abaikan peringatan). */
@@ -404,6 +431,7 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
         ignoreStore.add(
             IgnoredModule(
                 id = r.module.id.ifBlank { s.fileName },
+                version = r.module.version,
                 fingerprint = r.zipSha256,
                 name = r.module.name.ifBlank { s.fileName },
                 verdict = r.verdict.name,
@@ -415,7 +443,7 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun unignore(entry: IgnoredModule) {
-        ignoreStore.remove(entry.id, entry.fingerprint)
+        ignoreStore.remove(entry.id, entry.version)
         syncIgnoreToModule()
         // Perbarui daftar ancaman bila sedang ditampilkan.
         val cur = _threats.value
@@ -424,7 +452,11 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ignoreThreat(t: ThreatModule) {
         ignoreStore.add(
-            IgnoredModule(t.id, t.fingerprint, t.name, t.verdict.name, t.score, System.currentTimeMillis()),
+            IgnoredModule(
+                id = t.id, version = t.version, fingerprint = t.fingerprint,
+                name = t.name, verdict = t.verdict.name, score = t.score,
+                ignoredAt = System.currentTimeMillis(),
+            ),
         )
         syncIgnoreToModule()
         val cur = _threats.value
@@ -437,23 +469,51 @@ class ModGuardViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { ModuleBridge.syncIgnoreList(ignoreStore.asModuleLines()) }
     }
 
-    /** Pindai semua modul terpasang, kumpulkan yang berisiko & belum diabaikan. */
-    fun scanThreats() {
+    fun scanThreats() = assessDevice()
+
+    /**
+     * Pindai semua modul terpasang SEKALI: hitung skor keamanan perangkat dan
+     * kumpulkan modul berisiko yang belum diabaikan.
+     */
+    fun assessDevice() {
+        _deviceSecurity.value = DeviceSecurityUiState.Assessing
         _threats.value = ThreatsUiState.Scanning
         viewModelScope.launch {
             val modules = when (val r = installedRepo.listInstalled()) {
                 is InstalledModulesResult.Modules -> r.modules
-                else -> emptyList()
+                InstalledModulesResult.Empty -> emptyList()
+                else -> null
+            }
+            if (modules == null) {
+                _deviceSecurity.value = DeviceSecurityUiState.NoRoot
+                _threats.value = ThreatsUiState.Loaded(emptyList())
+                return@launch
             }
             val scanner = buildScanner()
             val found = ArrayList<ThreatModule>()
+            var dangerous = 0
+            var warning = 0
+            var ignoredCount = 0
             for (m in modules) {
                 val ctx = installedRepo.buildScanContext(m.id) ?: continue
+                val version = ctx.moduleInfo?.version.orEmpty()
                 val res = withContext(Dispatchers.Default) { scanner.scan(ctx) }
-                if (res.verdict != Verdict.CLEAN && !ignoreStore.isIgnored(m.id, ctx.zipSha256)) {
-                    found += ThreatModule(m.id, m.name, res.verdict, res.score, ctx.zipSha256)
+                when {
+                    ignoreStore.isIgnored(m.id, version) -> ignoredCount++
+                    res.verdict == Verdict.DANGER -> {
+                        dangerous++
+                        found += ThreatModule(m.id, m.name, res.verdict, res.score, version, ctx.zipSha256)
+                    }
+                    res.verdict == Verdict.WARNING -> {
+                        warning++
+                        found += ThreatModule(m.id, m.name, res.verdict, res.score, version, ctx.zipSha256)
+                    }
                 }
             }
+            val score = (100 - (dangerous * 40 + warning * 15)).coerceIn(0, 100)
+            _deviceSecurity.value = DeviceSecurityUiState.Loaded(
+                DeviceSecurity(score, modules.size, dangerous, warning, ignoredCount),
+            )
             _threats.value = ThreatsUiState.Loaded(found.sortedByDescending { it.score })
         }
     }
